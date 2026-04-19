@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from .routers import users, specialties, doctors, appointments
 from .database import engine, Base
@@ -27,9 +28,4 @@ app.include_router(specialties.router)
 app.include_router(doctors.router)
 app.include_router(appointments.router)
 
-
-@app.get("/")
-async def root():
-    return {
-        "message": "Welcome to the Medical Management API. Visit /docs for documentation."
-    }
+app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")

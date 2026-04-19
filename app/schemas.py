@@ -12,6 +12,10 @@ class SpecialtyCreate(SpecialtyBase):
     pass
 
 
+class SpecialtyUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+
+
 class SpecialtyResponse(SpecialtyBase):
     id: int
 
@@ -28,6 +32,13 @@ class DoctorBase(BaseModel):
 
 class DoctorCreate(DoctorBase):
     pass
+
+
+class DoctorUpdate(BaseModel):
+    first_name: Optional[str] = Field(default=None, min_length=2, max_length=50)
+    last_name: Optional[str] = Field(default=None, min_length=2, max_length=50)
+    registration_num: Optional[int] = Field(default=None, gt=0)
+    specialty_id: Optional[int] = None
 
 
 class DoctorResponse(DoctorBase):
@@ -49,6 +60,13 @@ class UserCreate(UserBase):
     pass
 
 
+class UserUpdate(BaseModel):
+    first_name: Optional[str] = Field(default=None, min_length=2, max_length=50)
+    last_name: Optional[str] = Field(default=None, min_length=2, max_length=50)
+    email: Optional[EmailStr] = None
+    is_admin: Optional[bool] = None
+
+
 class UserResponse(UserBase):
     id: int
 
@@ -65,6 +83,13 @@ class AppointmentBase(BaseModel):
 
 class AppointmentCreate(AppointmentBase):
     pass
+
+
+class AppointmentUpdate(BaseModel):
+    appointment_date: Optional[date] = None
+    appointment_time: Optional[time] = None
+    patient_id: Optional[int] = None
+    doctor_id: Optional[int] = None
 
 
 class AppointmentResponse(AppointmentBase):

@@ -26,3 +26,13 @@ async def create_doctor(doctor: schemas.DoctorCreate, db: DbSession):
 @router.get("/{doctor_id}", response_model=schemas.DoctorResponse)
 async def read_doctor(doctor_id: int, db: DbSession):
     return await doctors_service.get_doctor_by_id(db, doctor_id=doctor_id)
+
+
+@router.patch("/{doctor_id}", response_model=schemas.DoctorResponse)
+async def update_doctor(doctor_id: int, doctor: schemas.DoctorUpdate, db: DbSession):
+    return await doctors_service.update_doctor(db, doctor_id=doctor_id, update_data=doctor)
+
+
+@router.delete("/{doctor_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_doctor(doctor_id: int, db: DbSession):
+    await doctors_service.delete_doctor(db, doctor_id=doctor_id)

@@ -11,13 +11,33 @@ async def get_users(db: AsyncSession, skip: int = 0, limit: int = 100):
 async def get_user_by_id(db: AsyncSession, user_id: int):
     user = await users_repo.get_user_by_id(db, user_id=user_id)
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=404, detail="Paciente no encontrado")
     return user
 
 
 async def create_user(db: AsyncSession, user_data: schemas.UserCreate):
     existing_user = await users_repo.get_user_by_email(db, email=user_data.email)
     if existing_user:
-        raise HTTPException(status_code=400, detail="Email already registered")
-
+        raise HTTPException(status_code=400, detail="El email ya se encuentra registrado")
     return await users_repo.create_user(db, user_data=user_data)
+
+
+async def update_user(db: AsyncSession, user_id: int, update_data: schemas.UserUpdate):
+    db_user = await users_repo.get_user_by_id(db, user_id=user_id)
+    if not db_user:
+        raise HTTPException(status_code=404, detail="Paciente no encontrado")
+
+    # If email is being changed, verify new email is not taken
+    if update_data.email and update_data.email != db_user.email:
+        existing = await users_repo.get_user_by_email(db, email=update_data.email)
+        if existing:
+            raise HTTPException(status_code=400, detail="El email ya se encuentra registrado")
+
+    return await users_repo.update_user(db, db_user=db_user, update_data=update_data)
+
+
+async def delete_user(db: AsyncSession, user_id: int):
+    db_user = await users_repo.get_user_by_id(db, user_id=user_id)
+    if not db_user:
+        raise HTTPException(status_code=404, detail="Paciente no encontrado")
+    await users_repo.delete_user(db, db_user=db_user)

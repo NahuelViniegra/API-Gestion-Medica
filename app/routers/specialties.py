@@ -21,3 +21,20 @@ async def read_specialties(db: DbSession, skip: int = 0, limit: int = 100):
 )
 async def create_specialty(specialty: schemas.SpecialtyCreate, db: DbSession):
     return await specialties_service.create_specialty(db, specialty_data=specialty)
+
+
+@router.get("/{specialty_id}", response_model=schemas.SpecialtyResponse)
+async def read_specialty(specialty_id: int, db: DbSession):
+    return await specialties_service.get_specialty_by_id(db, specialty_id=specialty_id)
+
+
+@router.patch("/{specialty_id}", response_model=schemas.SpecialtyResponse)
+async def update_specialty(specialty_id: int, specialty: schemas.SpecialtyUpdate, db: DbSession):
+    return await specialties_service.update_specialty(
+        db, specialty_id=specialty_id, update_data=specialty
+    )
+
+
+@router.delete("/{specialty_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_specialty(specialty_id: int, db: DbSession):
+    await specialties_service.delete_specialty(db, specialty_id=specialty_id)

@@ -23,3 +23,8 @@ async def create_appointment(appointment: schemas.AppointmentCreate, db: DbSessi
     return await appointments_service.create_appointment(
         db, appointment_data=appointment
     )
+
+
+@router.delete("/{appointment_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_appointment(appointment_id: int, db: DbSession):
+    await appointments_service.delete_appointment(db, appointment_id=appointment_id)

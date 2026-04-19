@@ -1,3 +1,4 @@
+from datetime import date
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from .. import schemas
@@ -13,18 +14,43 @@ async def get_appointments(db: AsyncSession, skip: int = 0, limit: int = 100):
 async def create_appointment(
     db: AsyncSession, appointment_data: schemas.AppointmentCreate
 ):
-    # Verify patient
+    # Verify date is not in the past
+    if appointment_data.appointment_date < date.today():
+        raise HTTPException(
+            status_code=400,
+            detail="No se pueden registrar turnos en fechas que ya pasaron",
+        )
+
+    # Verify patient exists
     patient = await users_repo.get_user_by_id(db, user_id=appointment_data.patient_id)
     if not patient:
-        raise HTTPException(status_code=400, detail="Patient not found")
+        raise HTTPException(status_code=400, detail="Paciente no encontrado")
 
-    # Verify doctor
-    doctor = await doctors_repo.get_doctor_by_id(
-        db, doctor_id=appointment_data.doctor_id
-    )
+    # Verify doctor exists
+    doctor = await doctors_repo.get_doctor_by_id(db, doctor_id=appointment_data.doctor_id)
     if not doctor:
-        raise HTTPException(status_code=400, detail="Doctor not found")
+        raise HTTPException(status_code=400, detail="Médico no encontrado")
 
-    return await appointments_repo.create_appointment(
-        db, appointment_data=appointment_data
+    # Verify no overlap for this doctor at this date/time
+    conflict = await appointments_repo.get_conflicting_appointment(
+        db,
+        doctor_id=appointment_data.doctor_id,
+        appointment_date=appointment_data.appointment_date,
+        appointment_time=appointment_data.appointment_time,
     )
+    if conflict:
+        raise HTTPException(
+            status_code=400,
+            detail="El médico ya tiene un turno asignado en ese día y horario",
+        )
+
+    return await appointments_repo.create_appointment(db, appointment_data=appointment_data)
+
+
+async def delete_appointment(db: AsyncSession, appointment_id: int):
+    db_appointment = await appointments_repo.get_appointment_by_id(
+        db, appointment_id=appointment_id
+    )
+    if not db_appointment:
+        raise HTTPException(status_code=404, detail="Turno no encontrado")
+    await appointments_repo.delete_appointment(db, db_appointment=db_appointment)
