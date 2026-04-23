@@ -3,7 +3,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from typing import List
 from datetime import date, time
 
-from .database import Base
+from .core.database import Base
 
 
 class User(Base):
@@ -13,8 +13,8 @@ class User(Base):
     first_name: Mapped[str] = mapped_column(String(50))
     last_name: Mapped[str] = mapped_column(String(50))
     email: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    hashed_password: Mapped[str] = mapped_column(String(256))
 
-    # Simple boolean if it's patient or admin, or just treat all users as patients for basic CRUD
     is_admin: Mapped[bool] = mapped_column(default=False)
 
     appointments: Mapped[List["Appointment"]] = relationship(

@@ -25,6 +25,21 @@ async def get_appointments(db: AsyncSession, skip: int = 0, limit: int = 100):
     return result.scalars().all()
 
 
+async def get_appointments_by_patient(
+    db: AsyncSession, patient_id: int, skip: int = 0, limit: int = 100
+):
+    """Get appointments belonging to a specific patient."""
+    query = (
+        select(models.Appointment)
+        .options(*_with_relations())
+        .where(models.Appointment.patient_id == patient_id)
+        .offset(skip)
+        .limit(limit)
+    )
+    result = await db.execute(query)
+    return result.scalars().all()
+
+
 async def get_appointment_by_id(db: AsyncSession, appointment_id: int):
     result = await db.execute(
         select(models.Appointment)
@@ -58,6 +73,29 @@ async def create_appointment(
 ):
     db_appointment = models.Appointment(**appointment_data.model_dump())
     db.add(db_appointment)
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+    # Reload with relations
+    result = await db.execute(
+        select(models.Appointment)
+        .options(*_with_relations())
+        .where(models.Appointment.id == db_appointment.id)
+    )
+    return result.scalars().first()
+
+
+async def update_appointment(
+    db: AsyncSession,
+    db_appointment: models.Appointment,
+    update_data: schemas.AppointmentUpdate,
+):
+    update_fields = update_data.model_dump(exclude_unset=True)
+    for field, value in update_fields.items():
+        setattr(db_appointment, field, value)
     try:
         await db.commit()
     except Exception:

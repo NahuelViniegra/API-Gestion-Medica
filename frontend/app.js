@@ -9,12 +9,52 @@ let editingId = null;
 let currentSkip = 0;
 let hasMore = false;
 
-// DOM Elements
+// --- Auth State ---
+let authToken = localStorage.getItem('auth_token');
+let currentUser = null; // { email, is_admin }
+
+function parseJwt(token) {
+    try {
+        const base64Url = token.split('.')[1];
+        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+        return JSON.parse(atob(base64));
+    } catch (e) {
+        return null;
+    }
+}
+
+function authHeaders() {
+    return authToken ? { 'Authorization': `Bearer ${authToken}` } : {};
+}
+
+async function authFetch(url, options = {}) {
+    options.headers = { ...options.headers, ...authHeaders() };
+    const res = await fetch(url, options);
+    if (res.status === 401) {
+        logout();
+        throw new Error('Session expired');
+    }
+    return res;
+}
+
+// --- DOM Elements ---
+const loginScreen = document.getElementById('login-screen');
+const dashboard = document.getElementById('dashboard');
+const loginForm = document.getElementById('login-form');
+const registerForm = document.getElementById('register-form');
+const loginError = document.getElementById('login-error');
+const registerError = document.getElementById('register-error');
+const showRegisterLink = document.getElementById('show-register');
+const showLoginLink = document.getElementById('show-login');
+const loginTab = document.getElementById('login-tab');
+const registerTab = document.getElementById('register-tab');
+
 const grid = document.getElementById('main-grid');
 const loader = document.getElementById('loader');
 const pageTitle = document.getElementById('page-title');
 const pageSubtitle = document.getElementById('page-subtitle');
-const navItems = document.querySelectorAll('.nav-item');
+const navMenu = document.getElementById('nav-menu');
+const navPatients = document.getElementById('nav-patients');
 const fabAdd = document.getElementById('fab-add');
 const modal = document.getElementById('modal');
 const closeModalBtn = document.getElementById('close-modal');
@@ -23,8 +63,163 @@ const dynamicForm = document.getElementById('dynamic-form');
 const modalTitle = document.getElementById('modal-title');
 const loadMoreContainer = document.getElementById('load-more-container');
 const btnLoadMore = document.getElementById('btn-load-more');
+const btnLogout = document.getElementById('btn-logout');
+const userInfoEl = document.getElementById('user-info');
 
-// Safe DOM helper — prevents XSS by never inserting raw HTML from the API
+// --- Auth UI ---
+showRegisterLink.addEventListener('click', e => {
+    e.preventDefault();
+    loginTab.classList.add('hidden');
+    registerTab.classList.remove('hidden');
+    loginError.classList.add('hidden');
+});
+showLoginLink.addEventListener('click', e => {
+    e.preventDefault();
+    registerTab.classList.add('hidden');
+    loginTab.classList.remove('hidden');
+    registerError.classList.add('hidden');
+});
+
+loginForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    loginError.classList.add('hidden');
+    const body = new URLSearchParams({
+        username: document.getElementById('login-email').value,
+        password: document.getElementById('login-password').value,
+    });
+    try {
+        const res = await fetch(`${API_URL}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body,
+        });
+        if (!res.ok) {
+            const err = await res.json();
+            loginError.textContent = err.detail || 'Error al iniciar sesión';
+            loginError.classList.remove('hidden');
+            return;
+        }
+        const data = await res.json();
+        authToken = data.access_token;
+        localStorage.setItem('auth_token', authToken);
+        showDashboard();
+    } catch (e) {
+        loginError.textContent = 'Error de conexión';
+        loginError.classList.remove('hidden');
+    }
+});
+
+registerForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    registerError.classList.add('hidden');
+    const payload = {
+        first_name: document.getElementById('reg-first').value,
+        last_name: document.getElementById('reg-last').value,
+        email: document.getElementById('reg-email').value,
+        password: document.getElementById('reg-password').value,
+    };
+    try {
+        const res = await fetch(`${API_URL}/auth/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+            const err = await res.json();
+            registerError.textContent = err.detail || 'Error al registrarse';
+            registerError.classList.remove('hidden');
+            return;
+        }
+        // Auto-login after registration
+        const loginBody = new URLSearchParams({
+            username: payload.email,
+            password: payload.password,
+        });
+        const loginRes = await fetch(`${API_URL}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: loginBody,
+        });
+        if (loginRes.ok) {
+            const data = await loginRes.json();
+            authToken = data.access_token;
+            localStorage.setItem('auth_token', authToken);
+            showDashboard();
+        }
+    } catch (e) {
+        registerError.textContent = 'Error de conexión';
+        registerError.classList.remove('hidden');
+    }
+});
+
+function logout() {
+    authToken = null;
+    currentUser = null;
+    localStorage.removeItem('auth_token');
+    dashboard.classList.add('hidden');
+    loginScreen.classList.remove('hidden');
+    loginForm.reset();
+    registerForm.reset();
+    loginTab.classList.remove('hidden');
+    registerTab.classList.add('hidden');
+}
+
+function showDashboard() {
+    currentUser = parseJwt(authToken);
+    if (!currentUser) { logout(); return; }
+
+    // Check token expiration
+    if (currentUser.exp && currentUser.exp * 1000 < Date.now()) {
+        logout();
+        return;
+    }
+
+    loginScreen.classList.add('hidden');
+    dashboard.classList.remove('hidden');
+
+    // User info in sidebar
+    userInfoEl.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = currentUser.sub;
+    userInfoEl.appendChild(strong);
+    const badge = document.createElement('span');
+    badge.className = 'user-badge';
+    badge.textContent = currentUser.is_admin ? 'Admin' : 'Paciente';
+    userInfoEl.appendChild(badge);
+
+    // Hide "Pacientes" nav for non-admin users
+    if (!currentUser.is_admin) {
+        navPatients.classList.add('hidden');
+    } else {
+        navPatients.classList.remove('hidden');
+    }
+
+    // Reset to doctors view
+    currentEntity = 'doctors';
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    const doctorsNav = navMenu.querySelector('[data-target="doctors"]');
+    if (doctorsNav) doctorsNav.classList.add('active');
+    pageTitle.innerText = entityMap[currentEntity].title;
+    pageSubtitle.innerText = entityMap[currentEntity].subtitle;
+
+    updateAddButtonVisibility();
+    fetchAndRender(currentEntity);
+}
+
+function updateAddButtonVisibility() {
+    // Show "Agregar" button based on role and entity
+    if (currentUser && currentUser.is_admin) {
+        fabAdd.classList.remove('hidden');
+    } else if (currentEntity === 'appointments') {
+        fabAdd.classList.remove('hidden'); // Patients can create their own appointments
+    } else {
+        fabAdd.classList.add('hidden');
+    }
+}
+
+btnLogout.addEventListener('click', logout);
+
+// --- Safe DOM helper ---
 function el(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -38,7 +233,6 @@ function el(tag, attrs = {}, ...children) {
     return node;
 }
 
-// Static select options (safe — values from API used in attributes, labels in textContent)
 function buildSelectOptions(items, valueKey, labelFn) {
     const defaultOpt = el('option', { value: '' }, 'Seleccione...');
     defaultOpt.disabled = true;
@@ -51,7 +245,7 @@ function buildSelectOptions(items, valueKey, labelFn) {
     })];
 }
 
-// Entity Configurations
+// --- Entity Configurations ---
 const entityMap = {
     'doctors': {
         title: 'Médicos', subtitle: 'Listado de profesionales', apiPath: '/doctors/',
@@ -129,7 +323,7 @@ const entityMap = {
         }
     },
     'appointments': {
-        title: 'Turnos', subtitle: 'Agenda clínica de hoy', apiPath: '/appointments/',
+        title: 'Turnos', subtitle: 'Agenda clínica', apiPath: '/appointments/',
         cardBuilder: (item) => {
             const doctorName = item.doctor ? `Dr. ${item.doctor.last_name}` : 'N/A';
             const patientName = item.patient ? `${item.patient.first_name} ${item.patient.last_name}` : 'N/A';
@@ -138,46 +332,82 @@ const entityMap = {
                 el('div', { className: 'badge' }, item.appointment_date),
                 el('p', {}, el('strong', { textContent: 'Hora: ' }), item.appointment_time),
                 el('p', {}, el('strong', { textContent: 'Paciente: ' }), patientName),
-                buildActions(item.id, currentEntity !== 'appointments') // Hide Edit for appointments to simplify logic, or we can allow it
+                buildActions(item.id)
             );
         },
         formFields: () => `
             <div class="form-group"><label>Fecha</label><input type="date" id="f_date" class="form-control" required></div>
             <div class="form-group"><label>Hora</label><input type="time" id="f_time" class="form-control" required></div>
-            <div class="form-group"><label>Paciente</label><select id="f_patId" class="form-control" required></select></div>
-            <div class="form-group"><label>Médico</label><select id="f_docId" class="form-control" required></select></div>
+            <div class="form-group" id="fg_patId"><label>Paciente</label><select id="f_patId" class="form-control" required></select></div>
+            <div class="form-group"><label>Médico</label><select id="f_docId" class="form-control" required></div>
         `,
         afterFormRender: () => {
             const patSel = document.getElementById('f_patId');
             const docSel = document.getElementById('f_docId');
-            buildSelectOptions(patientsCache, 'id', p => `${p.first_name} ${p.last_name}`).forEach(o => patSel.appendChild(o));
+
+            // If patient (not admin), hide patient select and force their own ID
+            if (currentUser && !currentUser.is_admin) {
+                document.getElementById('fg_patId').classList.add('hidden');
+                patSel.removeAttribute('required');
+            } else {
+                buildSelectOptions(patientsCache, 'id', p => `${p.first_name} ${p.last_name}`).forEach(o => patSel.appendChild(o));
+            }
             buildSelectOptions(doctorsCache, 'id', d => `${d.last_name}${d.specialty ? ' (' + d.specialty.name + ')' : ''}`).forEach(o => docSel.appendChild(o));
         },
-        getData: () => ({
-            appointment_date: document.getElementById('f_date').value,
-            appointment_time: document.getElementById('f_time').value + (document.getElementById('f_time').value.length === 5 ? ':00' : ''),
-            patient_id: parseInt(document.getElementById('f_patId').value),
-            doctor_id: parseInt(document.getElementById('f_docId').value)
-        }),
+        getData: () => {
+            const data = {
+                appointment_date: document.getElementById('f_date').value,
+                appointment_time: document.getElementById('f_time').value + (document.getElementById('f_time').value.length === 5 ? ':00' : ''),
+                doctor_id: parseInt(document.getElementById('f_docId').value),
+            };
+            if (currentUser && !currentUser.is_admin) {
+                // Patient self-service: use their own user ID
+                data.patient_id = currentUser.user_id || parseInt(document.getElementById('f_patId').value);
+            } else {
+                data.patient_id = parseInt(document.getElementById('f_patId').value);
+            }
+            return data;
+        },
         fillData: (item) => {
             document.getElementById('f_date').value = item.appointment_date;
             document.getElementById('f_time').value = item.appointment_time.slice(0, 5);
-            document.getElementById('f_patId').value = item.patient_id;
+            const patSel = document.getElementById('f_patId');
+            if (patSel) patSel.value = item.patient_id;
             document.getElementById('f_docId').value = item.doctor_id;
         }
     }
 };
 
-// Builder for Action Buttons
+// --- Action Buttons ---
 function buildActions(id) {
-    const editBtn = el('button', { className: 'btn-action edit' }, '✏️ Editar');
-    editBtn.onclick = () => editEntity(id);
-    const delBtn = el('button', { className: 'btn-action delete' }, '🗑️ Eliminar');
-    delBtn.onclick = () => deleteEntity(id);
-    return el('div', { className: 'card-actions' }, editBtn, delBtn);
+    const isAdmin = currentUser && currentUser.is_admin;
+    const isOwnAppointment = currentEntity === 'appointments' && currentData.find(i => i.id === id)?.patient_id === (currentUser?.user_id);
+
+    // For non-admin: only show actions for their own appointments
+    if (!isAdmin && currentEntity !== 'appointments') {
+        return el('div'); // empty
+    }
+    if (!isAdmin && currentEntity === 'appointments' && !isOwnAppointment) {
+        return el('div'); // empty
+    }
+
+    const actions = el('div', { className: 'card-actions' });
+    // Edit button (admin can edit anything, patient can edit own appointments)
+    if (isAdmin || (currentEntity === 'appointments' && isOwnAppointment)) {
+        const editBtn = el('button', { className: 'btn-action edit' }, '✏️ Editar');
+        editBtn.onclick = () => editEntity(id);
+        actions.appendChild(editBtn);
+    }
+    // Delete button (admin only)
+    if (isAdmin) {
+        const delBtn = el('button', { className: 'btn-action delete' }, '🗑️ Eliminar');
+        delBtn.onclick = () => deleteEntity(id);
+        actions.appendChild(delBtn);
+    }
+    return actions;
 }
 
-// Functions
+// --- Data Functions ---
 async function fetchAndRender(entity, append = false) {
     if (!append) {
         grid.innerHTML = '';
@@ -188,14 +418,16 @@ async function fetchAndRender(entity, append = false) {
     loadMoreContainer.classList.add('hidden');
     
     // Warm up caches if needed for forms
-    if(entity === 'doctors') await loadCache('/specialties/', d => specialtiesCache = d);
-    if(entity === 'appointments') {
-        await loadCache('/users/', d => patientsCache = d);
+    if (entity === 'doctors') await loadCache('/specialties/', d => specialtiesCache = d);
+    if (entity === 'appointments') {
+        if (currentUser && currentUser.is_admin) {
+            await loadCache('/users/', d => patientsCache = d);
+        }
         await loadCache('/doctors/', d => doctorsCache = d);
     }
 
     try {
-        const res = await fetch(`${API_URL}${entityMap[entity].apiPath}?skip=${currentSkip}&limit=${PAGE_SIZE}`);
+        const res = await authFetch(`${API_URL}${entityMap[entity].apiPath}?skip=${currentSkip}&limit=${PAGE_SIZE}`);
         const data = await res.json();
         
         loader.classList.add('hidden');
@@ -216,24 +448,24 @@ async function fetchAndRender(entity, append = false) {
             card.className = 'card';
             card.style.animationDelay = `${index * 0.05}s`;
             const content = entityMap[entity].cardBuilder(item);
-            // cardBuilder returns a wrapper div — move its children into card
             while (content.firstChild) card.appendChild(content.firstChild);
             grid.appendChild(card);
         });
 
-        // Show or hide the load-more button
         if (hasMore) {
             loadMoreContainer.classList.remove('hidden');
         }
 
     } catch (err) {
         loader.classList.add('hidden');
-        grid.innerHTML = `<p style="color:red">Error al cargar datos.</p>`;
+        if (err.message !== 'Session expired') {
+            grid.innerHTML = `<p style="color:red">Error al cargar datos.</p>`;
+        }
     }
 }
 
 async function loadCache(path, setter) {
-    try { const r = await fetch(API_URL + path); setter(await r.json()); } catch(e){}
+    try { const r = await authFetch(API_URL + path); setter(await r.json()); } catch(e){}
 }
 
 function openModal() {
@@ -253,8 +485,12 @@ function closeModal() {
 async function deleteEntity(id) {
     if(!confirm('¿Estás seguro de que deseas eliminar este registro?')) return;
     try {
-        const res = await fetch(`${API_URL}${entityMap[currentEntity].apiPath}${id}`, { method: 'DELETE' });
-        if(!res.ok) throw new Error();
+        const res = await authFetch(`${API_URL}${entityMap[currentEntity].apiPath}${id}`, { method: 'DELETE' });
+        if(!res.ok) {
+            const err = await res.json();
+            alert(`Error: ${err.detail || 'Error al eliminar'}`);
+            return;
+        }
         fetchAndRender(currentEntity);
     } catch(e) {
         alert('Error al eliminar');
@@ -270,7 +506,6 @@ async function editEntity(id) {
     formFields.innerHTML = entityMap[currentEntity].formFields();
     if (entityMap[currentEntity].afterFormRender) entityMap[currentEntity].afterFormRender();
     
-    // Defer fillData to ensure DOM is ready
     setTimeout(() => {
         entityMap[currentEntity].fillData(item);
     }, 0);
@@ -278,17 +513,18 @@ async function editEntity(id) {
     modal.classList.remove('hidden');
 }
 
-// Event Listeners
-navItems.forEach(item => {
+// --- Event Listeners ---
+navMenu.querySelectorAll('.nav-item').forEach(item => {
     item.addEventListener('click', (e) => {
         e.preventDefault();
-        navItems.forEach(n => n.classList.remove('active'));
+        navMenu.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
         item.classList.add('active');
         
         currentEntity = item.dataset.target;
         pageTitle.innerText = entityMap[currentEntity].title;
         pageSubtitle.innerText = entityMap[currentEntity].subtitle;
         
+        updateAddButtonVisibility();
         fetchAndRender(currentEntity);
     });
 });
@@ -309,7 +545,7 @@ dynamicForm.addEventListener('submit', async (e) => {
         const method = editingId ? 'PATCH' : 'POST';
         const url = `${API_URL}${entityMap[currentEntity].apiPath}${editingId ? editingId : ''}`;
 
-        const res = await fetch(url, {
+        const res = await authFetch(url, {
             method: method,
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify(payload)
@@ -323,12 +559,22 @@ dynamicForm.addEventListener('submit', async (e) => {
             fetchAndRender(currentEntity);
         }
     } catch(e) {
-        alert('Error de conexión');
+        if (e.message !== 'Session expired') alert('Error de conexión');
     } finally {
         btn.disabled = false;
         btn.innerText = 'Guardar';
     }
 });
 
-// Init
-fetchAndRender(currentEntity);
+// --- Init ---
+if (authToken) {
+    const decoded = parseJwt(authToken);
+    if (decoded && decoded.exp && decoded.exp * 1000 > Date.now()) {
+        showDashboard();
+    } else {
+        logout();
+    }
+} else {
+    loginScreen.classList.remove('hidden');
+    dashboard.classList.add('hidden');
+}

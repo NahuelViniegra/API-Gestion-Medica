@@ -11,6 +11,25 @@ async def get_appointments(db: AsyncSession, skip: int = 0, limit: int = 100):
     return await appointments_repo.get_appointments(db, skip=skip, limit=limit)
 
 
+async def get_appointments_by_patient(
+    db: AsyncSession, patient_id: int, skip: int = 0, limit: int = 100
+):
+    """Get appointments filtered by patient ID."""
+    return await appointments_repo.get_appointments_by_patient(
+        db, patient_id=patient_id, skip=skip, limit=limit
+    )
+
+
+async def get_appointment_by_id(db: AsyncSession, appointment_id: int):
+    """Get a single appointment by ID, raising 404 if not found."""
+    db_appointment = await appointments_repo.get_appointment_by_id(
+        db, appointment_id=appointment_id
+    )
+    if not db_appointment:
+        raise HTTPException(status_code=404, detail="Turno no encontrado")
+    return db_appointment
+
+
 async def create_appointment(
     db: AsyncSession, appointment_data: schemas.AppointmentCreate
 ):
@@ -45,6 +64,47 @@ async def create_appointment(
         )
 
     return await appointments_repo.create_appointment(db, appointment_data=appointment_data)
+
+
+async def update_appointment(
+    db: AsyncSession, appointment_id: int, update_data: schemas.AppointmentUpdate
+):
+    db_appointment = await appointments_repo.get_appointment_by_id(
+        db, appointment_id=appointment_id
+    )
+    if not db_appointment:
+        raise HTTPException(status_code=404, detail="Turno no encontrado")
+
+    update_fields = update_data.model_dump(exclude_unset=True)
+
+    # If date or time are being changed, verify no conflict
+    new_date = update_fields.get("appointment_date", db_appointment.appointment_date)
+    new_time = update_fields.get("appointment_time", db_appointment.appointment_time)
+    new_doctor = update_fields.get("doctor_id", db_appointment.doctor_id)
+
+    if "appointment_date" in update_fields or "appointment_time" in update_fields or "doctor_id" in update_fields:
+        # Verify new date is not in the past
+        if new_date < date.today():
+            raise HTTPException(
+                status_code=400,
+                detail="No se pueden registrar turnos en fechas que ya pasaron",
+            )
+        conflict = await appointments_repo.get_conflicting_appointment(
+            db,
+            doctor_id=new_doctor,
+            appointment_date=new_date,
+            appointment_time=new_time,
+            exclude_id=appointment_id,
+        )
+        if conflict:
+            raise HTTPException(
+                status_code=400,
+                detail="El médico ya tiene un turno asignado en ese día y horario",
+            )
+
+    return await appointments_repo.update_appointment(
+        db, db_appointment=db_appointment, update_data=update_data
+    )
 
 
 async def delete_appointment(db: AsyncSession, appointment_id: int):
