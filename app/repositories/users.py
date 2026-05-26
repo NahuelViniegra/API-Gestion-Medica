@@ -22,12 +22,8 @@ async def get_user_by_id(db: AsyncSession, user_id: int):
 async def create_user(db: AsyncSession, user_data: schemas.UserCreate):
     db_user = models.User(**user_data.model_dump())
     db.add(db_user)
-    try:
-        await db.commit()
-        await db.refresh(db_user)
-    except Exception:
-        await db.rollback()
-        raise
+    await db.flush()
+    await db.refresh(db_user)
     return db_user
 
 
@@ -35,19 +31,11 @@ async def update_user(db: AsyncSession, db_user: models.User, update_data: schem
     update_fields = update_data.model_dump(exclude_unset=True)
     for field, value in update_fields.items():
         setattr(db_user, field, value)
-    try:
-        await db.commit()
-        await db.refresh(db_user)
-    except Exception:
-        await db.rollback()
-        raise
+    await db.flush()
+    await db.refresh(db_user)
     return db_user
 
 
 async def delete_user(db: AsyncSession, db_user: models.User):
     await db.delete(db_user)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
+    await db.flush()

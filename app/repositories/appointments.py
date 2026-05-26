@@ -73,13 +73,7 @@ async def create_appointment(
 ):
     db_appointment = models.Appointment(**appointment_data.model_dump())
     db.add(db_appointment)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
-
-    # Reload with relations
+    await db.flush()
     result = await db.execute(
         select(models.Appointment)
         .options(*_with_relations())
@@ -96,13 +90,7 @@ async def update_appointment(
     update_fields = update_data.model_dump(exclude_unset=True)
     for field, value in update_fields.items():
         setattr(db_appointment, field, value)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
-
-    # Reload with relations
+    await db.flush()
     result = await db.execute(
         select(models.Appointment)
         .options(*_with_relations())
@@ -113,8 +101,4 @@ async def update_appointment(
 
 async def delete_appointment(db: AsyncSession, db_appointment: models.Appointment):
     await db.delete(db_appointment)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
+    await db.flush()

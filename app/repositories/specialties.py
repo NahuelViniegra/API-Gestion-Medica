@@ -19,12 +19,8 @@ async def get_specialty_by_id(db: AsyncSession, specialty_id: int):
 async def create_specialty(db: AsyncSession, specialty_data: schemas.SpecialtyCreate):
     db_specialty = models.Specialty(**specialty_data.model_dump())
     db.add(db_specialty)
-    try:
-        await db.commit()
-        await db.refresh(db_specialty)
-    except Exception:
-        await db.rollback()
-        raise
+    await db.flush()
+    await db.refresh(db_specialty)
     return db_specialty
 
 
@@ -34,19 +30,11 @@ async def update_specialty(
     update_fields = update_data.model_dump(exclude_unset=True)
     for field, value in update_fields.items():
         setattr(db_specialty, field, value)
-    try:
-        await db.commit()
-        await db.refresh(db_specialty)
-    except Exception:
-        await db.rollback()
-        raise
+    await db.flush()
+    await db.refresh(db_specialty)
     return db_specialty
 
 
 async def delete_specialty(db: AsyncSession, db_specialty: models.Specialty):
     await db.delete(db_specialty)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
+    await db.flush()

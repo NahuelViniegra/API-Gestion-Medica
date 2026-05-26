@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from .. import schemas
+from ..core.transactions import commit_or_rollback
 from ..repositories import users as users_repo
 
 
@@ -19,7 +20,9 @@ async def create_user(db: AsyncSession, user_data: schemas.UserCreate):
     existing_user = await users_repo.get_user_by_email(db, email=user_data.email)
     if existing_user:
         raise HTTPException(status_code=400, detail="El email ya se encuentra registrado")
-    return await users_repo.create_user(db, user_data=user_data)
+    db_user = await users_repo.create_user(db, user_data=user_data)
+    await commit_or_rollback(db)
+    return db_user
 
 
 async def update_user(db: AsyncSession, user_id: int, update_data: schemas.UserUpdate):
@@ -33,7 +36,11 @@ async def update_user(db: AsyncSession, user_id: int, update_data: schemas.UserU
         if existing:
             raise HTTPException(status_code=400, detail="El email ya se encuentra registrado")
 
-    return await users_repo.update_user(db, db_user=db_user, update_data=update_data)
+    updated_user = await users_repo.update_user(
+        db, db_user=db_user, update_data=update_data
+    )
+    await commit_or_rollback(db)
+    return updated_user
 
 
 async def delete_user(db: AsyncSession, user_id: int):
@@ -41,3 +48,4 @@ async def delete_user(db: AsyncSession, user_id: int):
     if not db_user:
         raise HTTPException(status_code=404, detail="Paciente no encontrado")
     await users_repo.delete_user(db, db_user=db_user)
+    await commit_or_rollback(db)

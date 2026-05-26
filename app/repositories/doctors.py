@@ -36,13 +36,7 @@ async def get_doctor_by_registration_num(db: AsyncSession, registration_num: int
 async def create_doctor(db: AsyncSession, doctor_data: schemas.DoctorCreate):
     db_doctor = models.Doctor(**doctor_data.model_dump())
     db.add(db_doctor)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
-
-    # Reload relation details after commit
+    await db.flush()
     result = await db.execute(
         select(models.Doctor)
         .options(selectinload(models.Doctor.specialty))
@@ -57,13 +51,7 @@ async def update_doctor(
     update_fields = update_data.model_dump(exclude_unset=True)
     for field, value in update_fields.items():
         setattr(db_doctor, field, value)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
-
-    # Reload with relationship
+    await db.flush()
     result = await db.execute(
         select(models.Doctor)
         .options(selectinload(models.Doctor.specialty))
@@ -74,8 +62,4 @@ async def update_doctor(
 
 async def delete_doctor(db: AsyncSession, db_doctor: models.Doctor):
     await db.delete(db_doctor)
-    try:
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
+    await db.flush()
