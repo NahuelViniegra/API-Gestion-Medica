@@ -2,14 +2,14 @@ import pytest
 from httpx import AsyncClient
 
 @pytest.mark.asyncio
-async def test_create_doctor(client: AsyncClient):
+async def test_create_doctor(admin_client: AsyncClient):
     # First, create a specialty
-    spec_response = await client.post("/specialties/", json={"name": "Cardiologia"})
+    spec_response = await admin_client.post("/specialties/", json={"name": "Cardiologia"})
     assert spec_response.status_code == 201
     specialty_id = spec_response.json()["id"]
 
     # Test valid doctor creation
-    response = await client.post(
+    response = await admin_client.post(
         "/doctors/",
         json={
             "first_name": "Gregory",
@@ -25,7 +25,7 @@ async def test_create_doctor(client: AsyncClient):
     assert "id" in data
     
     # Test duplicate registration
-    response_duplicate = await client.post(
+    response_duplicate = await admin_client.post(
         "/doctors/",
         json={
             "first_name": "James",
@@ -38,7 +38,7 @@ async def test_create_doctor(client: AsyncClient):
     assert response_duplicate.json()["detail"] == "El médico ya se encuentra registrado con esa matrícula"
 
     # Test invalid specialty
-    response_invalid_spec = await client.post(
+    response_invalid_spec = await admin_client.post(
         "/doctors/",
         json={
             "first_name": "Lisa",
@@ -51,19 +51,19 @@ async def test_create_doctor(client: AsyncClient):
     assert response_invalid_spec.json()["detail"] == "La especialidad indicada no existe"
 
 @pytest.mark.asyncio
-async def test_read_doctors(client: AsyncClient):
-    response = await client.get("/doctors/")
+async def test_read_doctors(admin_client: AsyncClient):
+    response = await admin_client.get("/doctors/")
     assert response.status_code == 200
     assert isinstance(response.json(), list)
 
 @pytest.mark.asyncio
-async def test_read_doctor_by_id(client: AsyncClient):
+async def test_read_doctor_by_id(admin_client: AsyncClient):
     # First, create a specialty
-    spec_response = await client.post("/specialties/", json={"name": "Neurologia"})
+    spec_response = await admin_client.post("/specialties/", json={"name": "Neurologia"})
     specialty_id = spec_response.json()["id"]
 
     # Create doctor
-    create_response = await client.post(
+    create_response = await admin_client.post(
         "/doctors/",
         json={
             "first_name": "Eric",
@@ -75,24 +75,24 @@ async def test_read_doctor_by_id(client: AsyncClient):
     doctor_id = create_response.json()["id"]
     
     # Now find it
-    response = await client.get(f"/doctors/{doctor_id}")
+    response = await admin_client.get(f"/doctors/{doctor_id}")
     assert response.status_code == 200
     assert response.json()["id"] == doctor_id
 
 @pytest.mark.asyncio
-async def test_read_doctor_not_found(client: AsyncClient):
-    response = await client.get("/doctors/9999")
+async def test_read_doctor_not_found(admin_client: AsyncClient):
+    response = await admin_client.get("/doctors/9999")
     assert response.status_code == 404
     assert response.json()["detail"] == "Médico no encontrado"
 
 @pytest.mark.asyncio
-async def test_delete_doctor(client: AsyncClient):
+async def test_delete_doctor(admin_client: AsyncClient):
     # First, create a specialty
-    spec_response = await client.post("/specialties/", json={"name": "Inmunologia"})
+    spec_response = await admin_client.post("/specialties/", json={"name": "Inmunologia"})
     specialty_id = spec_response.json()["id"]
 
     # Create a doctor
-    create_response = await client.post(
+    create_response = await admin_client.post(
         "/doctors/",
         json={
             "first_name": "Allison",
@@ -104,9 +104,9 @@ async def test_delete_doctor(client: AsyncClient):
     doctor_id = create_response.json()["id"]
     
     # Delete it
-    delete_response = await client.delete(f"/doctors/{doctor_id}")
+    delete_response = await admin_client.delete(f"/doctors/{doctor_id}")
     assert delete_response.status_code == 204
     
     # Verify it's gone
-    verify_response = await client.get(f"/doctors/{doctor_id}")
+    verify_response = await admin_client.get(f"/doctors/{doctor_id}")
     assert verify_response.status_code == 404
