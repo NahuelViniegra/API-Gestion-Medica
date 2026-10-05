@@ -1,6 +1,9 @@
+import secrets
+
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from .. import schemas
+from ..core.security import hash_password
 from ..core.transactions import commit_or_rollback
 from ..repositories import users as users_repo
 
@@ -20,7 +23,12 @@ async def create_user(db: AsyncSession, user_data: schemas.UserCreate):
     existing_user = await users_repo.get_user_by_email(db, email=user_data.email)
     if existing_user:
         raise HTTPException(status_code=400, detail="El email ya se encuentra registrado")
-    db_user = await users_repo.create_user(db, user_data=user_data)
+    # Alta administrada: el usuario no tiene contraseña propia, por lo que se guarda
+    # un hash de un valor aleatorio que nadie conoce y no puede iniciar sesión.
+    unusable_password = hash_password(secrets.token_urlsafe(32))
+    db_user = await users_repo.create_user(
+        db, user_data=user_data, hashed_password=unusable_password
+    )
     await commit_or_rollback(db)
     return db_user
 

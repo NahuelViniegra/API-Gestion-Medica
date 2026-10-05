@@ -49,7 +49,11 @@ async def test_create_user_success(mocker):
     result = await users_service.create_user(mock_db, user_data)
 
     assert result == mock_user
-    mock_repo_create.assert_called_once_with(mock_db, user_data=user_data)
+    mock_repo_create.assert_called_once()
+    kwargs = mock_repo_create.call_args.kwargs
+    assert kwargs["user_data"] == user_data
+    # El alta administrada guarda un hash (nunca una contraseña en claro).
+    assert kwargs["hashed_password"].startswith("$2")
 
 @pytest.mark.asyncio
 async def test_create_user_existing_email(mocker):

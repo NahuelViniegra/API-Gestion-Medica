@@ -19,8 +19,10 @@ async def get_user_by_id(db: AsyncSession, user_id: int):
     return result.scalars().first()
 
 
-async def create_user(db: AsyncSession, user_data: schemas.UserCreate):
-    db_user = models.User(**user_data.model_dump())
+async def create_user(
+    db: AsyncSession, user_data: schemas.UserCreate, hashed_password: str
+):
+    db_user = models.User(**user_data.model_dump(), hashed_password=hashed_password)
     db.add(db_user)
     await db.flush()
     await db.refresh(db_user)
