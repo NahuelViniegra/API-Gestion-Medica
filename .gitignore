@@ -18,6 +18,7 @@ gestion_medicos.db*
 # Environment Variables
 .env
 .env.*
+!.env.example
 
 # Caches and Tools
 .ruff_cache/
